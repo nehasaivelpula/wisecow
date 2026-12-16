@@ -1,15 +1,15 @@
 
-name: Wisecow Docker CI
+name: Wisecow CI-CD Pipeline
 
 on:
   push:
     branches:
       - main
-
   workflow_dispatch:
 
 jobs:
   build-and-push:
+    name: Build and Push Docker Image
     runs-on: ubuntu-latest
 
     steps:
@@ -33,3 +33,30 @@ jobs:
           tags: |
             nehasaivelpula/wisecow:v1
             nehasaivelpula/wisecow:latest
+            nehasaivelpula/wisecow:${{ github.sha }}
+
+  deploy:
+    name: Deploy to Kubernetes
+    needs: build-and-push
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, Windows, X64]
+
+    steps:
+      - name: Check Kubernetes connection
+        shell: powershell
+        run: kubectl get nodes
+
+      - name: Update Kubernetes deployment
+        shell: powershell
+        run: |
+          kubectl set image deployment/wisecow-deployment wisecow=nehasaivelpula/wisecow:${{ github.sha }}
+
+      - name: Wait for deployment
+        shell: powershell
+        run: |
+          kubectl rollout status deployment/wisecow-deployment --timeout=180s
+
+      - name: Verify Pods
+        shell: powershell
+        run: |
+          kubectl get pods -l app=wisecow
